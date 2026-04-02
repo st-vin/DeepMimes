@@ -13,7 +13,7 @@ This is a **monorepo** (a single repository containing multiple apps) with two s
 | **API Server** | Backend that calls the AI to generate charades cards | `http://localhost:3001` |
 | **Frontend** | The actual game UI you see in the browser | `http://localhost:5173` |
 
-The frontend calls the backend, and the backend calls Anthropic's Claude AI to generate cards.
+The frontend calls the backend, and the backend calls an AI provider (Anthropic Claude or Google Gemini) to generate cards.
 
 ---
 
@@ -80,9 +80,11 @@ This installs dependencies for all packages in the monorepo at once. It may take
 
 ---
 
-## Step 3: Get an Anthropic API Key
+## Step 3: Get an AI API Key (Anthropic or Gemini)
 
-The app uses **Anthropic's Claude AI** to generate charades cards. You need a (free) API key.
+The app uses an AI model to generate charades cards. Pick one provider below (you can switch later via an env var).
+
+### Option A: Anthropic (Claude)
 
 1. Go to https://console.anthropic.com
 2. Sign up or log in
@@ -90,6 +92,12 @@ The app uses **Anthropic's Claude AI** to generate charades cards. You need a (f
 4. Copy the key — it will look like `sk-ant-api03-...`
 
 Keep this key handy for the next step.
+
+### Option B: Google Gemini (Developer API via AI Studio)
+
+1. Go to https://aistudio.google.com/app/apikey
+2. Create an API key
+3. Copy the key
 
 ---
 
@@ -112,11 +120,29 @@ Then open that file in any text editor and paste:
 # Port the API server listens on
 PORT=3001
 
+# Which AI provider to use for card generation
+# - anthropic (default)
+# - gemini
+AI_PROVIDER=anthropic
+
+# Optional override for the model name used by the selected provider
+# Examples:
+# - Anthropic: claude-haiku-4-5
+# - Gemini (free-tier text models): gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.5-pro, gemini-3-flash-preview, gemini-3.1-flash-lite-preview
+# AI_MODEL=gemini-2.5-flash
+
+# Optional override for max output tokens (default 512)
+# AI_MAX_OUTPUT_TOKENS=512
+
 # Your Anthropic API key (from Step 3)
 AI_INTEGRATIONS_ANTHROPIC_API_KEY=sk-ant-api03-YOUR_KEY_HERE
 
 # Leave this as-is — it points to Anthropic's real API
 AI_INTEGRATIONS_ANTHROPIC_BASE_URL=https://api.anthropic.com
+
+# Gemini Developer API key (Google AI Studio)
+# Either GEMINI_API_KEY or GOOGLE_API_KEY works (GOOGLE_API_KEY takes precedence if both are set).
+# GEMINI_API_KEY=YOUR_KEY_HERE
 
 # Not used in local dev but required by the codebase to start
 # You can use a local PostgreSQL URL or a free cloud DB URL
@@ -125,6 +151,8 @@ DATABASE_URL=postgresql://localhost:5432/charades
 ```
 
 > **Important:** Replace `sk-ant-api03-YOUR_KEY_HERE` with your actual API key from Step 3.
+>
+> **If you're using Gemini:** set `AI_PROVIDER=gemini` and set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) instead of the Anthropic key.
 
 > **Note on DATABASE_URL:** This app does not use the database for the charades game itself — it's only needed for the server to start without crashing. If you don't have PostgreSQL installed locally, you can:
 > - Install PostgreSQL: https://www.postgresql.org/download
@@ -231,7 +259,8 @@ You should get back a JSON response like:
 
 If you see an error, check that:
 - The API server terminal shows "Server listening"
-- Your `AI_INTEGRATIONS_ANTHROPIC_API_KEY` in `artifacts/api-server/.env` is correct
+- If using Anthropic: your `AI_INTEGRATIONS_ANTHROPIC_API_KEY` in `artifacts/api-server/.env` is correct
+- If using Gemini: `AI_PROVIDER=gemini` and your `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) is correct
 
 ---
 
@@ -247,7 +276,7 @@ Your `.env` file is missing or has a typo. Check `artifacts/api-server/.env` has
 Add a `DATABASE_URL` line to `artifacts/api-server/.env`. If you don't have PostgreSQL locally, sign up for a free database at https://neon.tech.
 
 ### "Couldn't Generate Cards" shown in the app
-The frontend reached the backend but the backend couldn't reach Anthropic. Check:
+The frontend reached the backend but the backend couldn't reach the AI provider. Check:
 - Your API key is valid (not expired or revoked)
 - You have internet access
 - The key in `.env` has no extra spaces or quotes around it
@@ -284,7 +313,9 @@ project-root/
 │   ├── api-spec/openapi.yaml           # API contract definition
 │   ├── api-client-react/               # Auto-generated API hooks
 │   ├── api-zod/                        # Auto-generated validators
-│   └── integrations-anthropic-ai/      # Anthropic SDK wrapper
+│   ├── integrations-anthropic-ai/      # Anthropic SDK wrapper
+│   ├── integrations-gemini-ai/         # Gemini SDK wrapper
+│   └── ai-config/                      # Central AI provider/model config
 ├── pnpm-workspace.yaml                 # Monorepo config
 └── package.json                        # Root scripts
 ```
@@ -305,4 +336,4 @@ Frontend changes (in `artifacts/charades/`) hot-reload automatically — just sa
 
 ---
 
-*Built with React + Vite, Express, and Anthropic Claude AI.*
+*Built with React + Vite, Express, and Anthropic Claude / Google Gemini.*
