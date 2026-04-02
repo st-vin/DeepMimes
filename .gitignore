@@ -50,3 +50,6 @@ Thumbs.db
 artifacts/api-server/.replit-artifact
 
 .vscode
+
+.gitignore
+.env
