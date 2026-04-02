@@ -40,7 +40,22 @@ export function useDeckGenerator() {
         });
 
         if (!response.ok) {
-          throw new Error("Failed to generate cards from AI.");
+          let apiMessage = "Failed to generate cards from AI.";
+          try {
+            const errorData = await response.json();
+            if (
+              errorData &&
+              typeof errorData === "object" &&
+              "message" in errorData &&
+              typeof errorData.message === "string" &&
+              errorData.message.trim()
+            ) {
+              apiMessage = errorData.message;
+            }
+          } catch {
+            // Keep generic fallback when response body is not JSON.
+          }
+          throw new Error(apiMessage);
         }
 
         const data = await response.json();
