@@ -1,0 +1,119 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: charades
+    description: Charades card game operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /charades/generate-deck:
+    post:
+      operationId: generateDeck
+      tags: [charades]
+      summary: Generate a charades deck
+      description: Generates a deck of 8 AI-powered charades cards for the given topic and difficulty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateDeckBody"
+      responses:
+        "200":
+          description: Generated deck of cards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateDeckResponse"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: AI service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    GenerateDeckBody:
+      type: object
+      properties:
+        topic:
+          type: string
+          maxLength: 60
+          description: The charades topic (e.g. "Animals", "Movies")
+        difficulty:
+          type: string
+          enum: [Easy, Medium, Hard]
+          description: Card difficulty level
+      required:
+        - topic
+        - difficulty
+
+    GenerateDeckResponse:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            type: string
+          description: List of charades card phrases
+        topic:
+          type: string
+        difficulty:
+          type: string
+      required:
+        - cards
+        - topic
+        - difficulty
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+        - message
