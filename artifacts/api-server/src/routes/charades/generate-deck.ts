@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
-import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { GenerateDeckBody } from "@workspace/api-zod";
+import { getAiConfig } from "@workspace/ai-config";
+import { generateText, type AiProviderError } from "../../ai/generateText.js";
 
 const router: IRouter = Router();
 
@@ -46,6 +47,68 @@ function parseCards(text: string): string[] {
   return cards;
 }
 
+function normalizeAiRouteError(err: unknown, ai: { provider: string; model: string }) {
+  const providerError = err as Partial<AiProviderError> | undefined;
+  const status = typeof providerError?.status === "number" ? providerError.status : undefined;
+  const code = typeof providerError?.code === "string" ? providerError.code : undefined;
+  const rawMessage = err instanceof Error ? err.message : "Unknown error occurred";
+  const message = rawMessage.toLowerCase();
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    message.includes("api key") ||
+    message.includes("permission") ||
+    message.includes("unauthorized") ||
+    message.includes("forbidden")
+  ) {
+    return {
+      statusCode: 503,
+      error: "AI authentication failed",
+      message:
+        `The ${ai.provider} API key or permissions are invalid. Check your server env configuration and provider access.`,
+    };
+  }
+
+  if (
+    status === 404 ||
+    message.includes("model") && (message.includes("not found") || message.includes("not available"))
+  ) {
+    return {
+      statusCode: 503,
+      error: "AI model unavailable",
+      message: `Model "${ai.model}" is not available for ${ai.provider}. Try a different model in AI_MODEL.`,
+    };
+  }
+
+  if (
+    status === 429 ||
+    message.includes("rate") ||
+    message.includes("quota") ||
+    message.includes("limit")
+  ) {
+    return {
+      statusCode: 503,
+      error: "Rate limited",
+      message: "AI service is busy or quota-limited. Please try again in a moment.",
+    };
+  }
+
+  if (status === 400 || message.includes("invalid argument") || message.includes("bad request")) {
+    return {
+      statusCode: 503,
+      error: "Invalid AI request",
+      message: `The request to ${ai.provider} was rejected as invalid. Verify AI_MODEL and prompt settings.`,
+    };
+  }
+
+  return {
+    statusCode: 503,
+    error: "AI unavailable",
+    message: `Couldn't generate cards using ${ai.provider} (${ai.model}). Check backend logs for details.`,
+  };
+}
+
 router.post("/generate-deck", async (req, res) => {
   const parseResult = GenerateDeckBody.safeParse(req.body);
 
@@ -74,25 +137,18 @@ router.post("/generate-deck", async (req, res) => {
   }
 
   const userPrompt = `Topic: ${sanitizedTopic}\nDifficulty: ${difficulty}\n\nGenerate 8 charades cards for this topic at the specified difficulty level.`;
+  const ai = getAiConfig();
 
   try {
-    const message = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 512,
+    const text = await generateText({
+      provider: ai.provider,
+      model: ai.model,
       system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
+      user: userPrompt,
+      maxOutputTokens: ai.maxOutputTokens,
     });
 
-    const block = message.content[0];
-    if (!block || block.type !== "text") {
-      res.status(500).json({
-        error: "AI error",
-        message: "Couldn't generate cards. Try a different topic.",
-      });
-      return;
-    }
-
-    const cards = parseCards(block.text);
+    const cards = parseCards(text);
 
     if (cards.length < 3) {
       res.status(500).json({
@@ -108,22 +164,26 @@ router.post("/generate-deck", async (req, res) => {
       difficulty,
     });
   } catch (err: unknown) {
-    req.log.error({ err }, "Failed to generate deck");
+    const providerError = err as Partial<AiProviderError> | undefined;
+    const normalized = normalizeAiRouteError(err, {
+      provider: ai.provider,
+      model: ai.model,
+    });
 
-    const message =
-      err instanceof Error ? err.message : "Unknown error occurred";
+    req.log.error(
+      {
+        err,
+        aiProvider: ai.provider,
+        aiModel: ai.model,
+        aiStatus: providerError?.status,
+        aiCode: providerError?.code,
+      },
+      "Failed to generate deck",
+    );
 
-    if (message.includes("rate") || message.includes("limit")) {
-      res.status(503).json({
-        error: "Rate limited",
-        message: "AI service is busy. Please try again in a moment.",
-      });
-      return;
-    }
-
-    res.status(503).json({
-      error: "AI unavailable",
-      message: "Couldn't reach the AI service. Check your connection.",
+    res.status(normalized.statusCode).json({
+      error: normalized.error,
+      message: normalized.message,
     });
   }
 });
