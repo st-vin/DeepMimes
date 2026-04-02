@@ -16,6 +16,7 @@ export default function RoundEndScreen() {
       const timer = setTimeout(() => setShowConfetti(false), 3000);
       return () => clearTimeout(timer);
     }
+    return;
   }, [state.cardsCorrectThisRound]);
 
   const handleNext = () => {
